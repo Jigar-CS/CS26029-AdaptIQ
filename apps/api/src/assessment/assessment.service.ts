@@ -2111,7 +2111,13 @@ export class AssessmentService {
             },
             answers: {
               include: {
-                question: true,
+                question: {
+                  include: {
+                    options: {
+                      orderBy: { order: 'asc' },
+                    },
+                  },
+                },
               },
             },
             proctoringSession: {
@@ -2126,7 +2132,15 @@ export class AssessmentService {
           orderBy: { createdAt: 'desc' },
         },
         questions: {
-          include: { question: true },
+          include: {
+            question: {
+              include: {
+                options: {
+                  orderBy: { order: 'asc' },
+                },
+              },
+            },
+          },
           orderBy: { order: 'asc' },
         },
       },
@@ -2170,6 +2184,12 @@ export class AssessmentService {
         explanation: aq.question?.explanation,
         type: aq.question?.type,
         difficulty: aq.question?.difficulty,
+        options: (aq.question?.options || []).map((o: any) => ({
+          id: o.id,
+          optionText: o.optionText,
+          isCorrect: o.isCorrect,
+          order: o.order,
+        })),
       })),
       submissions: assessment.submissions.map((s) => {
         // Map answers keyed by questionId
@@ -2188,11 +2208,19 @@ export class AssessmentService {
             questionId: aq.questionId,
             order: aq.order ?? (idx + 1),
             pointsAwarded: ans?.pointsAwarded ?? 0,
+            selectedOptionId: ans?.selectedOptionId ?? null,
+            isCorrect: ans?.isCorrect ?? false,
             feedback: ans?.feedback ?? '',
             answerText: ans?.answerText ?? null,
             questionText: aq.question?.questionText,
             explanation: aq.question?.explanation,
             points: aq.points,
+            options: (aq.question?.options || []).map((o: any) => ({
+              id: o.id,
+              optionText: o.optionText,
+              isCorrect: o.isCorrect,
+              order: o.order,
+            })),
             question: {
               id: aq.question.id,
               questionId: aq.question.id,
@@ -2200,6 +2228,12 @@ export class AssessmentService {
               explanation: aq.question.explanation,
               type: aq.question.type,
               points: aq.points,
+              options: (aq.question?.options || []).map((o: any) => ({
+                id: o.id,
+                optionText: o.optionText,
+                isCorrect: o.isCorrect,
+                order: o.order,
+              })),
             },
           };
         });

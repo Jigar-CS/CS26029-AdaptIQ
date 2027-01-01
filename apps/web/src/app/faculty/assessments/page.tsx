@@ -323,6 +323,8 @@ export default function FacultyAssessmentsPage() {
   // Handwritten Answer Sheet Review Modal & Manual Grading State
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
   const [selectedSubForSheet, setSelectedSubForSheet] = useState<any | null>(null);
+  const [mcqSheetModalOpen, setMcqSheetModalOpen] = useState(false);
+  const [selectedSubForMcqSheet, setSelectedSubForMcqSheet] = useState<any | null>(null);
   const [sheetActiveQ, setSheetActiveQ] = useState<string>('Q1');
   const [sheetStrokes, setSheetStrokes] = useState<any[]>([]);
   const [sheetTypedText, setSheetTypedText] = useState<string>('');
@@ -5079,13 +5081,9 @@ export default function FacultyAssessmentsPage() {
                             <th className="px-4 py-3 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-[#4a6fa5] dark:text-[#6a90c5]">
                               Attempt Date
                             </th>
-                            {activeAnalytics?.questions?.some(
-                              (q: any) => q?.type === 'DESCRIPTIVE' || q?.type === 'SHORT_ANSWER',
-                            ) && (
-                              <th className="px-4 py-3 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-[#4a6fa5] dark:text-[#6a90c5]">
-                                Evaluation
-                              </th>
-                            )}
+                            <th className="px-4 py-3 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-[#4a6fa5] dark:text-[#6a90c5]">
+                              Evaluation
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[rgba(74,111,165,0.15)] dark:divide-[rgba(106,144,197,0.15)] font-sans">
@@ -5183,10 +5181,10 @@ export default function FacultyAssessmentsPage() {
                                     minute: '2-digit',
                                   })}
                                 </td>
-                                {activeAnalytics?.questions?.some(
-                                  (q: any) => q?.type === 'DESCRIPTIVE' || q?.type === 'SHORT_ANSWER',
-                                ) && (
-                                  <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                                <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                                  {activeAnalytics?.questions?.some(
+                                    (q: any) => q?.type === 'DESCRIPTIVE' || q?.type === 'SHORT_ANSWER',
+                                  ) ? (
                                     <button
                                       type="button"
                                       onClick={() => openAnswerSheetModal(sub)}
@@ -5196,23 +5194,27 @@ export default function FacultyAssessmentsPage() {
                                       <Eye className="w-3.5 h-3.5" />
                                       <span>Answer Sheet</span>
                                     </button>
-                                  </td>
-                                )}
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedSubForMcqSheet(sub);
+                                        setMcqSheetModalOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white border border-teal-600 rounded font-mono text-xs font-bold tracking-wider uppercase transition shadow-2xs"
+                                      title="Inspect student's MCQ response sheet"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>MCQ Sheet</span>
+                                    </button>
+                                  )}
+                                </td>
                               </tr>
                             ))}
 
                           {(!activeAnalytics.submissions || activeAnalytics.submissions.length === 0) && (
                             <tr>
-                              <td
-                                colSpan={
-                                  activeAnalytics?.questions?.some(
-                                    (q: any) => q?.type === 'DESCRIPTIVE' || q?.type === 'SHORT_ANSWER',
-                                  )
-                                    ? 8
-                                    : 7
-                                }
-                                className="px-4 py-12 text-center text-slate-500 dark:text-slate-400 font-mono text-xs"
-                              >
+                              <td colSpan={8} className="px-4 py-12 text-center text-slate-500 dark:text-slate-400 font-mono text-xs">
                                 No students have completed or submitted this assessment yet.
                               </td>
                             </tr>
@@ -5222,6 +5224,122 @@ export default function FacultyAssessmentsPage() {
                     </div>
                   </div>
                 </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Student MCQ Response Sheet Modal */}
+      {mcqSheetModalOpen && selectedSubForMcqSheet && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#faf7f2] dark:bg-[#0c1220] border border-[rgba(74,111,165,0.3)] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-[rgba(74,111,165,0.2)] bg-[#ede8df] dark:bg-[#121b30] flex items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold text-[#1a2540] dark:text-[#e8edf5]">
+                  MCQ Response Sheet — {selectedSubForMcqSheet.studentName}
+                </h3>
+                <p className="font-mono text-xs text-[#4a6fa5] dark:text-[#6a90c5] mt-0.5">
+                  {selectedSubForMcqSheet.enrollmentNumber} • Score: {selectedSubForMcqSheet.score} / {selectedSubForMcqSheet.totalMarks} ({selectedSubForMcqSheet.percentage}%)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMcqSheetModalOpen(false);
+                  setSelectedSubForMcqSheet(null);
+                }}
+                className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 overflow-y-auto space-y-4">
+              {(selectedSubForMcqSheet.answers || []).map((ans: any, idx: number) => {
+                const opts: any[] = ans.options || ans.question?.options || [];
+                const selectedId = ans.selectedOptionId;
+                const isAnswered = Boolean(selectedId);
+                const isCorrect = Boolean(ans.isCorrect);
+
+                return (
+                  <div
+                    key={ans.questionId || idx}
+                    className={`p-4 rounded-xl border ${
+                      !isAnswered
+                        ? 'border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/50'
+                        : isCorrect
+                        ? 'border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20'
+                        : 'border-rose-500/40 bg-rose-50/40 dark:bg-rose-950/20'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                      <p className="text-sm font-semibold text-[#1a2540] dark:text-[#e8edf5]">
+                        Q{ans.order || idx + 1}. {ans.questionText || ans.question?.questionText}
+                      </p>
+                      <span
+                        className={`shrink-0 px-2.5 py-0.5 rounded font-mono text-[11px] font-bold ${
+                          !isAnswered
+                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            : isCorrect
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                        }`}
+                      >
+                        {!isAnswered ? 'UNANSWERED' : isCorrect ? `CORRECT (+${ans.pointsAwarded ?? ans.points})` : 'INCORRECT (0)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {opts.map((opt: any, oIdx: number) => {
+                        const letter = String.fromCharCode(65 + oIdx);
+                        const isSelected = selectedId && opt.id === selectedId;
+                        const optIsCorrect = Boolean(opt.isCorrect);
+
+                        return (
+                          <div
+                            key={opt.id || oIdx}
+                            className={`px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${
+                              optIsCorrect
+                                ? 'border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 font-semibold'
+                                : isSelected
+                                ? 'border-rose-500 bg-rose-500/10 text-rose-900 dark:text-rose-200 font-semibold'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <span>
+                              <strong className="font-mono mr-1.5">{letter})</strong>
+                              {opt.optionText || opt.text}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] font-bold">
+                              {optIsCorrect && isSelected
+                                ? '✓ Selected'
+                                : optIsCorrect
+                                ? '✓ Correct'
+                                : isSelected
+                                ? '✗ Selected'
+                                : ''}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {ans.explanation && (
+                      <p className="mt-2.5 text-[11px] text-slate-600 dark:text-slate-400">
+                        <strong className="font-mono">Explanation:</strong> {ans.explanation}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+
+              {(!selectedSubForMcqSheet.answers || selectedSubForMcqSheet.answers.length === 0) && (
+                <p className="text-center text-xs font-mono text-slate-500 py-8">
+                  No MCQ responses recorded for this submission.
+                </p>
               )}
             </div>
           </div>

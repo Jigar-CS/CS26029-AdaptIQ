@@ -1712,8 +1712,8 @@ export default function TakeAssessmentPage() {
       isDetectingPhone = true;
       try {
         phoneCtx.drawImage(video, 0, 0, 320, 240);
-        // Use strict confidence threshold (0.55) to avoid false positives from shadows, hands, pens, or wallets
-        const predictions = await visionModelRef.current.detect(phoneCanvas, 10, 0.55);
+        // Balanced threshold (0.35): catches real phones on webcam while filtering shadows/noise
+        const predictions = await visionModelRef.current.detect(phoneCanvas, 10, 0.35);
 
         const phone = predictions.find((p: any) => {
           const c = (p.class || '').toLowerCase();
@@ -1726,11 +1726,11 @@ export default function TakeAssessmentPage() {
           ) {
             return false;
           }
-          if (p.score < 0.55) return false;
+          if (p.score < 0.35) return false;
           // Sanity-check bounding box size (ignore tiny noise or full-frame artifacts)
           const [, , bw = 0, bh = 0] = p.bbox || [];
           const areaRatio = (bw * bh) / (320 * 240);
-          return bw >= 20 && bh >= 25 && areaRatio <= 0.75;
+          return bw >= 18 && bh >= 20 && areaRatio <= 0.80;
         });
 
         if (phone && !isAutoSubmittingRef.current) {
@@ -1739,8 +1739,8 @@ export default function TakeAssessmentPage() {
           consecutivePhoneFramesRef.current = 0;
         }
 
-        // Require 3 consecutive positive frames before issuing a strike
-        if (phone && consecutivePhoneFramesRef.current >= 3 && !isAutoSubmittingRef.current) {
+        // Require 2 consecutive positive frames before issuing a strike
+        if (phone && consecutivePhoneFramesRef.current >= 2 && !isAutoSubmittingRef.current) {
           consecutivePhoneFramesRef.current = 0;
           const confidence = Math.round(phone.score * 100);
           const detectionDetails = `AI Vision: Handheld mobile device detected in examination workstation (${confidence}% confidence).`;
@@ -1843,7 +1843,7 @@ export default function TakeAssessmentPage() {
             const cCtx = canvas.getContext('2d');
             if (cCtx) {
               cCtx.drawImage(video, 0, 0, 320, 240);
-              const predictions = await visionModelRef.current.detect(canvas, 10, 0.55);
+              const predictions = await visionModelRef.current.detect(canvas, 10, 0.35);
 
               const phone = predictions.find((p: any) => {
                 const c = (p.class || '').toLowerCase();
@@ -1856,15 +1856,15 @@ export default function TakeAssessmentPage() {
                 ) {
                   return false;
                 }
-                if (p.score < 0.55) return false;
+                if (p.score < 0.35) return false;
                 const [, , bw = 0, bh = 0] = p.bbox || [];
                 const areaRatio = (bw * bh) / (320 * 240);
-                return bw >= 20 && bh >= 25 && areaRatio <= 0.75;
+                return bw >= 18 && bh >= 20 && areaRatio <= 0.80;
               });
 
               if (phone) {
                 consecutivePhoneFramesRef.current += 1;
-                if (consecutivePhoneFramesRef.current >= 3) {
+                if (consecutivePhoneFramesRef.current >= 2) {
                   isMobileDetected = true;
                   consecutivePhoneFramesRef.current = 0;
                   mobileConfidence = Math.round(phone.score * 100);
@@ -1886,30 +1886,50 @@ export default function TakeAssessmentPage() {
         if (faceapi && faceApiModelLoadedRef.current) {
           try {
             faceApiCycleExecuted = true;
-            // Lightweight face detection every cycle (ultra-fast: ~6ms)
-            const tinyOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.28 });
-            const allFaces = await faceapi.detectAllFaces(video, tinyOpts);
+            // Higher scoreThreshold (0.45) filters out ghost/duplicate background faces
+            const tinyOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 });
+            const rawFaces = await faceapi.detectAllFaces(video, tinyOpts);
+
+            // Deduplicate overlapping face boxes (prevents false "duplicate face" warnings on the same person)
+            const allFaces: any[] = [];
+            for (const f of rawFaces) {
+              const b = f.box;
+              if (!b || b.width < 32 || b.height < 32) continue;
+              const isDuplicate = allFaces.some((existing) => {
+                const e = existing.box;
+                const ix = Math.max(0, Math.min(b.x + b.width, e.x + e.width) - Math.max(b.x, e.x));
+                const iy = Math.max(0, Math.min(b.y + b.height, e.y + e.height) - Math.max(b.y, e.y));
+                const inter = ix * iy;
+                const minArea = Math.min(b.width * b.height, e.width * e.height);
+                return minArea > 0 && inter / minArea > 0.35;
+              });
+              if (!isDuplicate) allFaces.push(f);
+            }
 
             if (allFaces.length === 0) {
-              // 0 faces detected in camera frame -> Candidate is absent
+              // 0 faces detected in camera frame -> Candidate may be absent (debounced in section E)
               isPersonFound = false;
               consecutiveUnauthorizedRef.current = 0;
               consecutiveMismatchRef.current = 0;
-              if (unauthorizedPersonRef.current !== null) {
+              if (unauthorizedPersonRef.current === 'MULTIPLE_FACES') {
                 updateUnauthorizedPerson(null);
               }
             } else if (allFaces.length > 1) {
-              // Multiple faces detected!
-              isPersonFound = false;
+              // Require 2 consecutive cycles before flagging multiple faces to avoid single-frame false positives
+              isPersonFound = true;
               consecutiveUnauthorizedRef.current += 1;
-              updateUnauthorizedPerson('MULTIPLE_FACES');
-              reportViolation(
-                'MULTIPLE_FACES',
-                'HIGH',
-                `Multiple individuals (${allFaces.length}) detected within primary examination workspace.`
-              );
+              if (consecutiveUnauthorizedRef.current >= 2) {
+                isPersonFound = false;
+                updateUnauthorizedPerson('MULTIPLE_FACES');
+                reportViolation(
+                  'MULTIPLE_FACES',
+                  'HIGH',
+                  `Multiple individuals (${allFaces.length}) detected within primary examination workspace.`
+                );
+              }
             } else if (allFaces.length === 1) {
-              // Exactly 1 face in view -> Verify identity & biometrics
+              // Exactly 1 face in view -> Reset duplicate counter & verify identity
+              consecutiveUnauthorizedRef.current = 0;
               isPersonFound = true;
 
               const singleFace = await faceapi
@@ -2246,8 +2266,9 @@ export default function TakeAssessmentPage() {
         // -------------------------------------------------------------
         if (!isPersonFound) {
           consecutiveFaceAbsentRef.current += 1;
-          // Trigger absence alert within 1 cycle (2s) for standard exams, 2 cycles (4s) for descriptive
-          const absenceThreshold = isDescriptiveTest ? 2 : 1;
+          // Require 3 consecutive missed cycles (~6s) for standard exams, 4 cycles (~8s) for descriptive
+          // so brief blinks, head tilts, or lighting flickers do not trigger false NO_FACE warnings
+          const absenceThreshold = isDescriptiveTest ? 4 : 3;
 
           if (consecutiveFaceAbsentRef.current >= absenceThreshold) {
             setFacePresent(false);
