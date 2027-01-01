@@ -1,7 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Ratelimit } from '@upstash/ratelimit';
-import { Redis } from '@upstash/redis';
 
 export interface RateLimitResult {
   success: boolean;
@@ -17,8 +15,9 @@ interface MemoryBucket {
 @Injectable()
 export class RateLimitService implements OnModuleDestroy {
   private readonly logger = new Logger(RateLimitService.name);
-  private redisClient: Redis | null = null;
-  private upstashLimiters: Map<string, Ratelimit> = new Map();
+  private redisClient: any = null;
+  private upstashRatelimitClass: any = null;
+  private upstashLimiters: Map<string, any> = new Map();
   private memoryStore: Map<string, MemoryBucket> = new Map();
   private cleanupInterval: NodeJS.Timeout | null = null;
   private isUpstashActive = false;
@@ -33,6 +32,12 @@ export class RateLimitService implements OnModuleDestroy {
 
     if (redisUrl && redisToken && !redisUrl.includes('your-database') && !redisToken.includes('your_upstash')) {
       try {
+        // Dynamically require optional Upstash packages so local/dev builds succeed without them
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { Redis } = require('@upstash/redis');
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { Ratelimit } = require('@upstash/ratelimit');
+        this.upstashRatelimitClass = Ratelimit;
         this.redisClient = new Redis({
           url: redisUrl,
           token: redisToken,
@@ -71,10 +76,10 @@ export class RateLimitService implements OnModuleDestroy {
     const limiterKey = `${limit}:${ttlSeconds}`;
     let limiter = this.upstashLimiters.get(limiterKey);
 
-    if (!limiter && this.redisClient) {
-      limiter = new Ratelimit({
+    if (!limiter && this.redisClient && this.upstashRatelimitClass) {
+      limiter = new this.upstashRatelimitClass({
         redis: this.redisClient,
-        limiter: Ratelimit.slidingWindow(limit, `${ttlSeconds} s`),
+        limiter: this.upstashRatelimitClass.slidingWindow(limit, `${ttlSeconds} s`),
         prefix: 'clias:rl',
       });
       this.upstashLimiters.set(limiterKey, limiter);

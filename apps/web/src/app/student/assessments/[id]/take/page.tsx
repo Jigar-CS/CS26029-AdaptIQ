@@ -484,7 +484,7 @@ export default function TakeAssessmentPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const mobileStrikeCountRef = useRef<number>(0);
   const lastMobileStrikeTimeRef = useRef<number>(0);
-  const consecutivePhoneFramesRef = useRef<number>(0);
+  const phoneHitTimestampsRef = useRef<number[]>([]);
 
   // Baseline Identity Verification & Continuous Multi-Person Detection States
   const [baselineSnapshot, setBaselineSnapshot] = useState<string | null>(null);
@@ -1693,8 +1693,8 @@ export default function TakeAssessmentPage() {
     let isDisposed = false;
     let isDetectingPhone = false;
     const phoneCanvas = document.createElement('canvas');
-    phoneCanvas.width = 320;
-    phoneCanvas.height = 240;
+    phoneCanvas.width = 480;
+    phoneCanvas.height = 360;
     const phoneCtx = phoneCanvas.getContext('2d', { willReadFrequently: true });
 
     const runFastPhoneDetection = async () => {
@@ -1711,37 +1711,41 @@ export default function TakeAssessmentPage() {
 
       isDetectingPhone = true;
       try {
-        phoneCtx.drawImage(video, 0, 0, 320, 240);
-        // Balanced threshold (0.35): catches real phones on webcam while filtering shadows/noise
-        const predictions = await visionModelRef.current.detect(phoneCanvas, 10, 0.35);
+        phoneCtx.drawImage(video, 0, 0, 480, 360);
+        const predictions = await visionModelRef.current.detect(phoneCanvas, 10, 0.24);
 
         const phone = predictions.find((p: any) => {
           const c = (p.class || '').toLowerCase();
-          if (
-            c !== 'cell phone' &&
-            c !== 'mobile phone' &&
-            c !== 'telephone' &&
-            !c.includes('phone') &&
-            !c.includes('mobile')
-          ) {
-            return false;
-          }
-          if (p.score < 0.35) return false;
-          // Sanity-check bounding box size (ignore tiny noise or full-frame artifacts)
+          const isPhoneClass =
+            c === 'cell phone' ||
+            c === 'mobile phone' ||
+            c === 'telephone' ||
+            c.includes('phone') ||
+            c.includes('mobile');
+          const isRemoteClass = c === 'remote';
+          if (!isPhoneClass && !isRemoteClass) return false;
+          // Phone class detected at >= 0.24; 'remote' needs >= 0.42 to avoid pens/shadows
+          const minRequired = isPhoneClass ? 0.24 : 0.42;
+          if (p.score < minRequired) return false;
           const [, , bw = 0, bh = 0] = p.bbox || [];
-          const areaRatio = (bw * bh) / (320 * 240);
-          return bw >= 18 && bh >= 20 && areaRatio <= 0.80;
+          const areaRatio = (bw * bh) / (480 * 360);
+          return bw >= 18 && bh >= 20 && areaRatio <= 0.85;
         });
 
+        let shouldTrigger = false;
         if (phone && !isAutoSubmittingRef.current) {
-          consecutivePhoneFramesRef.current += 1;
-        } else {
-          consecutivePhoneFramesRef.current = 0;
+          const c = (phone.class || '').toLowerCase();
+          const isPhoneClass = c.includes('phone') || c.includes('mobile');
+          const isHighConfidence = isPhoneClass ? phone.score >= 0.50 : phone.score >= 0.58;
+          const nowHit = Date.now();
+          // Rolling 1.8s window of hits (not wiped by a single blurry frame)
+          phoneHitTimestampsRef.current = phoneHitTimestampsRef.current.filter((t) => nowHit - t <= 1800);
+          phoneHitTimestampsRef.current.push(nowHit);
+          shouldTrigger = isHighConfidence || phoneHitTimestampsRef.current.length >= 2;
         }
 
-        // Require 2 consecutive positive frames before issuing a strike
-        if (phone && consecutivePhoneFramesRef.current >= 2 && !isAutoSubmittingRef.current) {
-          consecutivePhoneFramesRef.current = 0;
+        if (phone && shouldTrigger && !isAutoSubmittingRef.current) {
+          phoneHitTimestampsRef.current = [];
           const confidence = Math.round(phone.score * 100);
           const detectionDetails = `AI Vision: Handheld mobile device detected in examination workstation (${confidence}% confidence).`;
 
@@ -1838,35 +1842,40 @@ export default function TakeAssessmentPage() {
         // -------------------------------------------------------------
         if (visionModelRef.current) {
           try {
-            canvas.width = 320;
-            canvas.height = 240;
+            canvas.width = 480;
+            canvas.height = 360;
             const cCtx = canvas.getContext('2d');
             if (cCtx) {
-              cCtx.drawImage(video, 0, 0, 320, 240);
-              const predictions = await visionModelRef.current.detect(canvas, 10, 0.35);
+              cCtx.drawImage(video, 0, 0, 480, 360);
+              const predictions = await visionModelRef.current.detect(canvas, 10, 0.24);
 
               const phone = predictions.find((p: any) => {
                 const c = (p.class || '').toLowerCase();
-                if (
-                  c !== 'cell phone' &&
-                  c !== 'mobile phone' &&
-                  c !== 'telephone' &&
-                  !c.includes('phone') &&
-                  !c.includes('mobile')
-                ) {
-                  return false;
-                }
-                if (p.score < 0.35) return false;
+                const isPhoneClass =
+                  c === 'cell phone' ||
+                  c === 'mobile phone' ||
+                  c === 'telephone' ||
+                  c.includes('phone') ||
+                  c.includes('mobile');
+                const isRemoteClass = c === 'remote';
+                if (!isPhoneClass && !isRemoteClass) return false;
+                const minRequired = isPhoneClass ? 0.24 : 0.42;
+                if (p.score < minRequired) return false;
                 const [, , bw = 0, bh = 0] = p.bbox || [];
-                const areaRatio = (bw * bh) / (320 * 240);
-                return bw >= 18 && bh >= 20 && areaRatio <= 0.80;
+                const areaRatio = (bw * bh) / (480 * 360);
+                return bw >= 18 && bh >= 20 && areaRatio <= 0.85;
               });
 
               if (phone) {
-                consecutivePhoneFramesRef.current += 1;
-                if (consecutivePhoneFramesRef.current >= 2) {
+                const c = (phone.class || '').toLowerCase();
+                const isPhoneClass = c.includes('phone') || c.includes('mobile');
+                const isHighConfidence = isPhoneClass ? phone.score >= 0.50 : phone.score >= 0.58;
+                const nowHit = Date.now();
+                phoneHitTimestampsRef.current = phoneHitTimestampsRef.current.filter((t) => nowHit - t <= 1800);
+                phoneHitTimestampsRef.current.push(nowHit);
+                if (isHighConfidence || phoneHitTimestampsRef.current.length >= 2) {
                   isMobileDetected = true;
-                  consecutivePhoneFramesRef.current = 0;
+                  phoneHitTimestampsRef.current = [];
                   mobileConfidence = Math.round(phone.score * 100);
                   detectionDetails = `AI Vision: Handheld mobile device detected in examination workstation (${mobileConfidence}% confidence).`;
                 }
