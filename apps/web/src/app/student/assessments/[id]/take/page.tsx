@@ -484,6 +484,7 @@ export default function TakeAssessmentPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const mobileStrikeCountRef = useRef<number>(0);
   const lastMobileStrikeTimeRef = useRef<number>(0);
+  const consecutivePhoneFramesRef = useRef<number>(0);
 
   // Baseline Identity Verification & Continuous Multi-Person Detection States
   const [baselineSnapshot, setBaselineSnapshot] = useState<string | null>(null);
@@ -1711,8 +1712,8 @@ export default function TakeAssessmentPage() {
       isDetectingPhone = true;
       try {
         phoneCtx.drawImage(video, 0, 0, 320, 240);
-        // Explicitly pass minScore: 0.18 so COCO-SSD doesn't suppress predictions below default 0.50
-        const predictions = await visionModelRef.current.detect(phoneCanvas, 10, 0.18);
+        // Use strict confidence threshold (0.55) to avoid false positives from shadows, hands, pens, or wallets
+        const predictions = await visionModelRef.current.detect(phoneCanvas, 10, 0.55);
 
         const phone = predictions.find((p: any) => {
           const c = (p.class || '').toLowerCase();
@@ -1720,16 +1721,27 @@ export default function TakeAssessmentPage() {
             c !== 'cell phone' &&
             c !== 'mobile phone' &&
             c !== 'telephone' &&
-            c !== 'remote' &&
             !c.includes('phone') &&
             !c.includes('mobile')
           ) {
             return false;
           }
-          return p.score >= 0.18;
+          if (p.score < 0.55) return false;
+          // Sanity-check bounding box size (ignore tiny noise or full-frame artifacts)
+          const [, , bw = 0, bh = 0] = p.bbox || [];
+          const areaRatio = (bw * bh) / (320 * 240);
+          return bw >= 20 && bh >= 25 && areaRatio <= 0.75;
         });
 
         if (phone && !isAutoSubmittingRef.current) {
+          consecutivePhoneFramesRef.current += 1;
+        } else {
+          consecutivePhoneFramesRef.current = 0;
+        }
+
+        // Require 3 consecutive positive frames before issuing a strike
+        if (phone && consecutivePhoneFramesRef.current >= 3 && !isAutoSubmittingRef.current) {
+          consecutivePhoneFramesRef.current = 0;
           const confidence = Math.round(phone.score * 100);
           const detectionDetails = `AI Vision: Handheld mobile device detected in examination workstation (${confidence}% confidence).`;
 
@@ -1831,18 +1843,33 @@ export default function TakeAssessmentPage() {
             const cCtx = canvas.getContext('2d');
             if (cCtx) {
               cCtx.drawImage(video, 0, 0, 320, 240);
-              const predictions = await visionModelRef.current.detect(canvas, 10, 0.18);
+              const predictions = await visionModelRef.current.detect(canvas, 10, 0.55);
 
               const phone = predictions.find((p: any) => {
                 const c = (p.class || '').toLowerCase();
-                if (c !== 'cell phone' && c !== 'mobile phone' && c !== 'telephone' && c !== 'remote' && !c.includes('phone') && !c.includes('mobile')) return false;
-                return p.score >= 0.18;
+                if (
+                  c !== 'cell phone' &&
+                  c !== 'mobile phone' &&
+                  c !== 'telephone' &&
+                  !c.includes('phone') &&
+                  !c.includes('mobile')
+                ) {
+                  return false;
+                }
+                if (p.score < 0.55) return false;
+                const [, , bw = 0, bh = 0] = p.bbox || [];
+                const areaRatio = (bw * bh) / (320 * 240);
+                return bw >= 20 && bh >= 25 && areaRatio <= 0.75;
               });
 
               if (phone) {
-                isMobileDetected = true;
-                mobileConfidence = Math.round(phone.score * 100);
-                detectionDetails = `AI Vision: Handheld mobile device detected in examination workstation (${mobileConfidence}% confidence).`;
+                consecutivePhoneFramesRef.current += 1;
+                if (consecutivePhoneFramesRef.current >= 3) {
+                  isMobileDetected = true;
+                  consecutivePhoneFramesRef.current = 0;
+                  mobileConfidence = Math.round(phone.score * 100);
+                  detectionDetails = `AI Vision: Handheld mobile device detected in examination workstation (${mobileConfidence}% confidence).`;
+                }
               }
             }
           } catch (modelErr) {

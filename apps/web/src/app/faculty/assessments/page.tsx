@@ -5079,9 +5079,13 @@ export default function FacultyAssessmentsPage() {
                             <th className="px-4 py-3 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-[#4a6fa5] dark:text-[#6a90c5]">
                               Attempt Date
                             </th>
-                            <th className="px-4 py-3 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-[#4a6fa5] dark:text-[#6a90c5]">
-                              Evaluation
-                            </th>
+                            {activeAnalytics?.questions?.some(
+                              (q: any) => q?.type === 'DESCRIPTIVE' || q?.type === 'SHORT_ANSWER',
+                            ) && (
+                              <th className="px-4 py-3 text-right font-mono text-[10px] font-bold uppercase tracking-wider text-[#4a6fa5] dark:text-[#6a90c5]">
+                                Evaluation
+                              </th>
+                            )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[rgba(74,111,165,0.15)] dark:divide-[rgba(106,144,197,0.15)] font-sans">
@@ -5179,23 +5183,36 @@ export default function FacultyAssessmentsPage() {
                                     minute: '2-digit',
                                   })}
                                 </td>
-                                <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() => openAnswerSheetModal(sub)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#4a6fa5] hover:bg-[#3b5d8f] text-white border border-[#4a6fa5] rounded font-mono text-xs font-bold tracking-wider uppercase transition shadow-2xs"
-                                    title="Inspect digital ink handwritten answer sheets"
-                                  >
-                                    <Eye className="w-3.5 h-3.5" />
-                                    <span>Answer Sheet</span>
-                                  </button>
-                                </td>
+                                {activeAnalytics?.questions?.some(
+                                  (q: any) => q?.type === 'DESCRIPTIVE' || q?.type === 'SHORT_ANSWER',
+                                ) && (
+                                  <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => openAnswerSheetModal(sub)}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#4a6fa5] hover:bg-[#3b5d8f] text-white border border-[#4a6fa5] rounded font-mono text-xs font-bold tracking-wider uppercase transition shadow-2xs"
+                                      title="Inspect digital ink handwritten answer sheets"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>Answer Sheet</span>
+                                    </button>
+                                  </td>
+                                )}
                               </tr>
                             ))}
 
                           {(!activeAnalytics.submissions || activeAnalytics.submissions.length === 0) && (
                             <tr>
-                              <td colSpan={8} className="px-4 py-12 text-center text-slate-500 dark:text-slate-400 font-mono text-xs">
+                              <td
+                                colSpan={
+                                  activeAnalytics?.questions?.some(
+                                    (q: any) => q?.type === 'DESCRIPTIVE' || q?.type === 'SHORT_ANSWER',
+                                  )
+                                    ? 8
+                                    : 7
+                                }
+                                className="px-4 py-12 text-center text-slate-500 dark:text-slate-400 font-mono text-xs"
+                              >
                                 No students have completed or submitted this assessment yet.
                               </td>
                             </tr>
