@@ -301,6 +301,20 @@ export default function RegisterPage() {
         email,
         role: selectedRole,
       });
+
+      if (res.otpBypassed && selectedRole === UserRole.STUDENT) {
+        setOtp('MBA_BYPASS');
+        if (res.student) {
+          setStudentDetails(res.student);
+          setFullName(res.student.name || '');
+        }
+        const bypassMsg = res.message || 'MBA batch verified — OTP skipped. Please enroll your face and create a password.';
+        setInfoMsg(bypassMsg);
+        toast.success(bypassMsg, 'OTP Bypassed (MBA)');
+        setStep(3);
+        return;
+      }
+
       const msg = res.message || `Verification code dispatched to ${email}.`;
       setInfoMsg(msg);
       toast.success(msg, 'OTP Dispatched');

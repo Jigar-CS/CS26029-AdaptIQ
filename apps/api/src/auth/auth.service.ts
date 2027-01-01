@@ -79,6 +79,25 @@ export class AuthService {
     }
   }
 
+  /**
+   * Returns true strictly for the authorized MBA batch (IIIM / 25MBA*) so only MBA students
+   * bypass email OTP verification while keeping password creation and face enrollment mandatory.
+   */
+  private isMbaOtpBypass(authorized: any): boolean {
+    if (!authorized) return false;
+    const enrollment = String(authorized.enrollmentNumber || '').toUpperCase();
+    const institute = String(authorized.institute || '').toUpperCase();
+    const dept = String(authorized.department || '').toLowerCase();
+    const prog = String(authorized.programName || '').toLowerCase();
+    return (
+      enrollment.startsWith('25MBA') &&
+      (institute === 'IIIM' ||
+        dept.includes('business administration') ||
+        prog.includes('business administration') ||
+        prog.includes('mba'))
+    );
+  }
+
   async requestOtp(dto: RequestOtpDto) {
     const role = dto.role || UserRole.STUDENT;
     const email = this.normalizeEmail(dto.email, role);
@@ -114,6 +133,27 @@ export class AuthService {
         throw new BadRequestException(
           `Student ID / Enrollment Number '${enrollmentNumber}' was not found in the university database. Please verify your ID or contact your department.`
         );
+      }
+
+      // Bypass email OTP exclusively for the authorized MBA batch
+      if (this.isMbaOtpBypass(authorized)) {
+        this.logger.log(`MBA OTP bypass applied for ${authorized.enrollmentNumber} (${email})`);
+        return {
+          success: true,
+          otpBypassed: true,
+          message: 'MBA batch verified. OTP step skipped — please complete face verification and set your password.',
+          role,
+          student: {
+            enrollmentNumber: authorized.enrollmentNumber,
+            name: authorized.name && !authorized.name.startsWith('Student ') ? authorized.name : '',
+            email: authorized.email,
+            institute: authorized.institute,
+            department: authorized.department,
+            program: authorized.programName,
+            semester: authorized.semester,
+            division: authorized.division,
+          },
+        };
       }
 
       recipientName =
@@ -173,6 +213,36 @@ export class AuthService {
   async verifyOtp(dto: VerifyOtpDto) {
     const fallbackRole = dto.role || UserRole.STUDENT;
     const email = this.normalizeEmail(dto.email, fallbackRole);
+
+    // Bypass OTP verification exclusively for the authorized MBA batch
+    if (fallbackRole === UserRole.STUDENT) {
+      const prefix = email.split('@')[0];
+      const enrollmentNumber = prefix.toUpperCase();
+      const authorized = await this.prisma.authorizedStudent.findFirst({
+        where: {
+          OR: [{ enrollmentNumber }, { email }],
+        },
+      });
+      if (authorized && this.isMbaOtpBypass(authorized)) {
+        return {
+          success: true,
+          otpBypassed: true,
+          message: 'MBA batch verified — OTP bypassed.',
+          role: UserRole.STUDENT,
+          student: {
+            enrollmentNumber: authorized.enrollmentNumber,
+            name: authorized.name && !authorized.name.startsWith('Student ') ? authorized.name : '',
+            email: authorized.email,
+            institute: authorized.institute,
+            department: authorized.department,
+            program: authorized.programName,
+            semester: authorized.semester,
+            division: authorized.division,
+          },
+        };
+      }
+    }
+
     const record = this.otpStore.get(email);
 
     if (!record) {
