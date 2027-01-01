@@ -450,14 +450,9 @@ export class AuthService {
           department = await this.prisma.department.findFirst();
         }
 
-        // If registering as FACULTY, a teaching subject is strictly required
+        // Teaching subject is optional for FACULTY registration
         let assignedCourse: any = null;
-        if (role === UserRole.FACULTY) {
-          if (!dto.courseId) {
-            throw new BadRequestException(
-              'Teaching subject is mandatory. Please select which subject you teach to register as faculty.',
-            );
-          }
+        if (role === UserRole.FACULTY && dto.courseId) {
           assignedCourse = await this.prisma.course.findUnique({
             where: { id: dto.courseId },
           });

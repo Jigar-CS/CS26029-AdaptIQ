@@ -379,13 +379,6 @@ export default function RegisterPage() {
       return;
     }
 
-    if (selectedRole === UserRole.FACULTY && !selectedCourseId) {
-      const msg = 'Please select the teaching subject you are assigned to instruct.';
-      setError(msg);
-      toast.warning(msg, 'Selection Required');
-      return;
-    }
-
     if (selectedRole === UserRole.STUDENT && (!faceFrontSnapshot || !faceLeftSnapshot || !faceRightSnapshot)) {
       const msg = 'Please complete biometric enrollment for all 3 face angles (Front, Left, Right).';
       setError(msg);
@@ -404,7 +397,7 @@ export default function RegisterPage() {
         password,
         role: selectedRole,
         fullName: fullName.trim(),
-        courseId: selectedRole === UserRole.FACULTY ? selectedCourseId : undefined,
+        courseId: selectedRole === UserRole.FACULTY && selectedCourseId ? selectedCourseId : undefined,
         faceFrontSnapshot: selectedRole === UserRole.STUDENT ? faceFrontSnapshot : undefined,
         faceLeftSnapshot: selectedRole === UserRole.STUDENT ? faceLeftSnapshot : undefined,
         faceRightSnapshot: selectedRole === UserRole.STUDENT ? faceRightSnapshot : undefined,
@@ -1104,22 +1097,21 @@ export default function RegisterPage() {
                 <div className="p-4 rounded-xl bg-teal-50/50 dark:bg-teal-950/20 border border-teal-500/30 space-y-3">
                   <div className="flex items-center gap-2 text-teal-800 dark:text-teal-400 font-bold text-xs font-mono">
                     <BookOpen className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-                    <span>Designated Teaching Subject</span>
+                    <span>Designated Teaching Subject (Optional)</span>
                   </div>
                   <div className="text-[11px] text-[#141c2e]/80 dark:text-slate-300 bg-white/70 dark:bg-slate-900/60 p-2.5 rounded-lg border border-teal-500/20 leading-relaxed font-sans">
-                    ⚠️ <strong>Permanent Assignment:</strong> You will be registered exclusively for this subject. Assessments and analytics will align with this subject.
+                    ℹ️ <strong>Optional:</strong> You can select a teaching subject now or leave it blank and have it assigned later.
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#141c2e]/80 dark:text-slate-300 mb-1">
-                      Which subject are you teaching?
+                      Which subject are you teaching? (Optional)
                     </label>
                     <select
                       value={selectedCourseId}
                       onChange={(e) => setSelectedCourseId(e.target.value)}
-                      required
                       className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-[#141c2e]/20 dark:border-slate-700 text-[#141c2e] dark:text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition cursor-pointer"
                     >
-                      <option value="" disabled>-- Select Your Teaching Subject --</option>
+                      <option value="">-- Skip / Select Later --</option>
                       {courses.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.code} - {c.name} (Semester {c.semester})
