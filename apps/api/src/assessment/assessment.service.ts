@@ -105,6 +105,7 @@ export function normalizeDivision(div?: string | null): string {
   if (['ALL', 'ALL DIVISIONS', 'BOTH', 'BOTH DIVISIONS'].includes(cleaned)) return 'ALL';
   if (['A', '1', 'DIV 1', 'DIV-1', 'DIV1', 'DIVISION 1', 'DIVISION A', 'DIV A', 'CS DIV 1', 'CS DIV-1', 'CS DIV1'].includes(cleaned)) return 'CS Div 1';
   if (['B', '2', 'DIV 2', 'DIV-2', 'DIV2', 'DIVISION 2', 'DIVISION B', 'DIV B', 'CS DIV 2', 'CS DIV-2', 'CS DIV2'].includes(cleaned)) return 'CS Div 2';
+  if (['MBA', 'MBA DIV 1', 'MBA DIV-1', 'MBA DIV1', 'MBA1', '25MBA', 'MBA BATCH'].includes(cleaned)) return 'MBA Div 1';
   return cleaned;
 }
 
@@ -124,6 +125,9 @@ export function getAllowedAssessmentDivisions(studentDiv?: string | null): strin
   }
   if (norm === 'CS Div 2') {
     return ['ALL', 'All Divisions', 'CS Div 2', 'DIV 2', 'B', '2', 'DIV-2', 'DIV2', 'DIVISION 2', 'DIVISION B', 'Division B', 'Division 2', 'DIV B'];
+  }
+  if (norm === 'MBA Div 1') {
+    return ['ALL', 'All Divisions', 'MBA Div 1', 'MBA', '25MBA', 'MBA DIV 1', 'MBA DIV-1', 'MBA Batch'];
   }
   return ['ALL', studentDiv];
 }

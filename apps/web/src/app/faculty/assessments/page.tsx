@@ -181,6 +181,16 @@ function getDepartmentBatchConfig(course?: any): DepartmentBatchMeta {
         rollRange: `26${rollPrefix}001 – 26${rollPrefix}030`,
         description: `Incoming 1st Semester cohort (30 Students).`,
       },
+      {
+        id: '25MBA',
+        name: 'MBA Batch',
+        semesterLabel: 'IIIM • Sem 1',
+        badge: 'MBA',
+        gradYear: 'Class of 2027',
+        count: 46,
+        rollRange: '25MBA001 – 25MBA219',
+        description: 'MBA Cohort (46 Students, IIIM • MBA Div 1).',
+      },
     ],
   };
 }
@@ -248,7 +258,7 @@ export default function FacultyAssessmentsPage() {
   const [activeAnalytics, setActiveAnalytics] = useState<any>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [searchStudent, setSearchStudent] = useState('');
-  const [filterDiv, setFilterDiv] = useState<'ALL' | 'DIV 1' | 'DIV 2'>('ALL');
+  const [filterDiv, setFilterDiv] = useState<'ALL' | 'DIV 1' | 'DIV 2' | 'MBA Div 1'>('ALL');
   const [leaderboardModalData, setLeaderboardModalData] = useState<{ id: string; title: string } | null>(null);
 
   // Examination Mode & Coding Problem Engine State
@@ -369,7 +379,7 @@ export default function FacultyAssessmentsPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newCode, setNewCode] = useState('');
   const [newType, setNewType] = useState('QUIZ');
-  const [newDivision, setNewDivision] = useState<'ALL' | 'DIV 1' | 'DIV 2'>('ALL');
+  const [newDivision, setNewDivision] = useState<'ALL' | 'DIV 1' | 'DIV 2' | 'MBA Div 1'>('ALL');
   const [newBatch, setNewBatch] = useState<string>('ALL');
   const [newRollFilter, setNewRollFilter] = useState<'ALL' | 'ODD' | 'EVEN'>('ALL');
   const [newDuration, setNewDuration] = useState(30);
@@ -409,7 +419,7 @@ export default function FacultyAssessmentsPage() {
   const [editDuration, setEditDuration] = useState(30);
   const [editPassingMarks, setEditPassingMarks] = useState(40);
   const [editTotalMarks, setEditTotalMarks] = useState(100);
-  const [editDivision, setEditDivision] = useState<'ALL' | 'DIV 1' | 'DIV 2'>('ALL');
+  const [editDivision, setEditDivision] = useState<'ALL' | 'DIV 1' | 'DIV 2' | 'MBA Div 1'>('ALL');
   const [editBatch, setEditBatch] = useState<string>('ALL');
   const [editRollFilter, setEditRollFilter] = useState<'ALL' | 'ODD' | 'EVEN'>('ALL');
   const [editAllowedAttempts, setEditAllowedAttempts] = useState(2);
@@ -2086,6 +2096,8 @@ export default function FacultyAssessmentsPage() {
                               ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30'
                               : a.division === 'CS Div 2' || a.division === 'DIV 2'
                               ? 'bg-purple-500/10 text-purple-800 dark:text-purple-300 border border-purple-500/30'
+                              : a.division === 'MBA Div 1' || a.division === 'MBA'
+                              ? 'bg-teal-500/10 text-teal-800 dark:text-teal-300 border border-teal-500/30'
                               : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
                           }`}
                         >
@@ -2093,6 +2105,8 @@ export default function FacultyAssessmentsPage() {
                             ? 'CS Div 1'
                             : a.division === 'CS Div 2' || a.division === 'DIV 2'
                             ? 'CS Div 2'
+                            : a.division === 'MBA Div 1' || a.division === 'MBA'
+                            ? 'MBA Div 1'
                             : 'Both Divisions (All)'}
                         </span>
                         {a.rollFilter && a.rollFilter !== 'ALL' && (
@@ -2483,7 +2497,14 @@ export default function FacultyAssessmentsPage() {
                       <button
                         key={b.id}
                         type="button"
-                        onClick={() => setNewBatch(b.id)}
+                        onClick={() => {
+                        setNewBatch(b.id);
+                        if (b.id === '25MBA') {
+                          setNewDivision('MBA Div 1');
+                        } else if (newDivision === 'MBA Div 1') {
+                          setNewDivision('ALL');
+                        }
+                      }}
                         className={`p-3 border text-left transition-all relative flex flex-col justify-between ${
                           isSelected
                             ? 'bg-[var(--surface-muted)] border-2 border-[#4a6fa5] shadow-xs'
@@ -2530,7 +2551,7 @@ export default function FacultyAssessmentsPage() {
                     Reflected directly in assigned students' portals
                   </span>
                 </label>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {/* Division A */}
                   <button
                     type="button"
@@ -2578,6 +2599,30 @@ export default function FacultyAssessmentsPage() {
                         : newBatch !== 'ALL'
                         ? `Roll ${newBatch}${deptBatchConfig.rollPrefix}016 – ${newBatch}${deptBatchConfig.rollPrefix}030`
                         : `Division B (${deptBatchConfig.rollPrefix} Cohort)`}
+                    </p>
+                  </button>
+
+                  {/* MBA Batch */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewDivision('MBA Div 1');
+                      setNewBatch('25MBA');
+                    }}
+                    className={`p-3.5 border text-left transition-all ${
+                      newDivision === 'MBA Div 1'
+                        ? 'bg-[var(--surface-muted)] border-2 border-teal-500 shadow-xs'
+                        : 'bg-[var(--surface)] border border-[var(--border)] hover:border-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="font-display text-xs uppercase text-slate-900 dark:text-white">MBA Batch</span>
+                      <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 bg-teal-500/10 text-teal-800 dark:text-teal-300 border border-teal-500/30">
+                        MBA
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 font-sans leading-snug">
+                      25MBA001 – 25MBA219 (46 Students)
                     </p>
                   </button>
 
@@ -5036,6 +5081,7 @@ export default function FacultyAssessmentsPage() {
                         <option value="ALL">All Divisions</option>
                         <option value="DIV 1">Division A (DIV 1)</option>
                         <option value="DIV 2">Division B (DIV 2)</option>
+                        <option value="MBA Div 1">MBA Batch (MBA Div 1)</option>
                       </select>
                     </div>
 
