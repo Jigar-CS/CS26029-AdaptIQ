@@ -386,6 +386,8 @@ export default function FacultyAssessmentsPage() {
   const [newTotalMarks, setNewTotalMarks] = useState(100);
   const [newPassingMarks, setNewPassingMarks] = useState(40);
   const [newStatus, setNewStatus] = useState<'DRAFT' | 'PUBLISHED'>('DRAFT');
+  const [newScheduledStart, setNewScheduledStart] = useState<string>('');
+  const [newScheduledEnd, setNewScheduledEnd] = useState<string>('');
   const [newRandomizeQuestions, setNewRandomizeQuestions] = useState(true);
   const [availableQuestions, setAvailableQuestions] = useState<any[]>([]);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
@@ -1934,6 +1936,8 @@ export default function FacultyAssessmentsPage() {
         examMode,
         status: newStatus,
         randomizeQuestions: newRandomizeQuestions,
+        scheduledStartTime: newScheduledStart ? new Date(newScheduledStart).toISOString() : undefined,
+        scheduledEndTime: newScheduledEnd ? new Date(newScheduledEnd).toISOString() : undefined,
         questionIds: (examMode === 'CODING' || examMode === 'DESCRIPTIVE') ? [] : selectedQuestionIds,
         codingProblems: (examMode === 'CODING' || examMode === 'HYBRID') ? authoredCodingProblems : [],
         descriptiveQuestions: examMode === 'DESCRIPTIVE' ? authoredDescriptiveQuestions : [],
@@ -1945,6 +1949,8 @@ export default function FacultyAssessmentsPage() {
       setNewBatch('ALL');
       setNewDivision('ALL');
       setNewRollFilter('ALL');
+      setNewScheduledStart('');
+      setNewScheduledEnd('');
       setAuthoredCodingProblems([]);
       setSelectedQuestionIds([]);
       setRagFile(null);
@@ -3893,6 +3899,44 @@ export default function FacultyAssessmentsPage() {
                   )}
                 </div>
               )}
+
+              {/* Optional Test Schedule Window (Start & End Time) */}
+              <div className="p-4 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#4a6fa5]" />
+                    Schedule Test Window (Optional)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Scheduled drafts auto-open at Start Time &amp; close at End Time
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-mono text-[10px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                      Start Date &amp; Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={newScheduledStart}
+                      onChange={(e) => setNewScheduledStart(e.target.value)}
+                      className="w-full px-3 py-2 text-xs font-mono bg-[var(--surface)] border border-[var(--border)] text-slate-900 dark:text-white focus:outline-none focus:border-[#4a6fa5]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[10px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                      End Date &amp; Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={newScheduledEnd}
+                      min={newScheduledStart || undefined}
+                      onChange={(e) => setNewScheduledEnd(e.target.value)}
+                      className="w-full px-3 py-2 text-xs font-mono bg-[var(--surface)] border border-[var(--border)] text-slate-900 dark:text-white focus:outline-none focus:border-[#4a6fa5]"
+                    />
+                  </div>
+                </div>
+              </div>
 
               {/* Action buttons & Publish Status Selection */}
               <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">

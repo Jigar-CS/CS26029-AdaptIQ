@@ -132,6 +132,13 @@ export function getAllowedAssessmentDivisions(studentDiv?: string | null): strin
   return ['ALL', studentDiv];
 }
 
+export function isAssessmentUpcoming(assessment: {
+  scheduledStartTime?: Date | null;
+}): boolean {
+  if (!assessment.scheduledStartTime) return false;
+  return new Date() < new Date(assessment.scheduledStartTime);
+}
+
 export function isAssessmentExpired(assessment: {
   status?: AssessmentStatus;
   scheduledStartTime?: Date | null;
@@ -599,8 +606,12 @@ export class AssessmentService {
     const data: any = { status };
     if (status === AssessmentStatus.PUBLISHED) {
       const now = new Date();
-      // If activating a draft, or if previous schedule window is expired or null, activate window starting from now
-      if (assessment.status === AssessmentStatus.DRAFT || isAssessmentExpired(assessment) || !assessment.scheduledEndTime) {
+      const hasFutureSchedule =
+        assessment.scheduledStartTime &&
+        assessment.scheduledEndTime &&
+        new Date(assessment.scheduledEndTime) > now;
+      // Preserve faculty-configured schedule window when publishing a draft; otherwise open immediately
+      if (!hasFutureSchedule && (assessment.status === AssessmentStatus.DRAFT || isAssessmentExpired(assessment) || !assessment.scheduledEndTime)) {
         data.scheduledStartTime = now;
         data.scheduledEndTime = new Date(now.getTime() + ((assessment.durationMinutes || 30) + 5) * 60 * 1000);
       }
@@ -781,9 +792,19 @@ export class AssessmentService {
       userRole === UserRole.SUPER_ADMIN ||
       userRole === UserRole.HOD;
 
+    const nowForSchedule = new Date();
     const statusFilter = isFacultyOrAdmin
       ? { in: [AssessmentStatus.DRAFT, AssessmentStatus.PUBLISHED, AssessmentStatus.ACTIVE, AssessmentStatus.COMPLETED] }
       : { in: [AssessmentStatus.PUBLISHED, AssessmentStatus.ACTIVE, AssessmentStatus.COMPLETED] };
+
+    // Also include scheduled DRAFT assessments whose start time has arrived (and hasn't expired)
+    const studentScheduleDraftClause = !isFacultyOrAdmin
+      ? {
+          status: AssessmentStatus.DRAFT,
+          scheduledStartTime: { not: null, lte: nowForSchedule },
+          scheduledEndTime: { not: null, gte: nowForSchedule },
+        }
+      : null;
 
     const allowedDivisions = (!isFacultyOrAdmin && studentDivision)
       ? getAllowedAssessmentDivisions(studentDivision)
@@ -846,7 +867,11 @@ export class AssessmentService {
     }
 
     const whereClause: any = {
-      status: statusFilter,
+      ...(studentScheduleDraftClause
+        ? {
+            OR: [{ status: statusFilter }, studentScheduleDraftClause],
+          }
+        : { status: statusFilter }),
       ...(andFilters.length > 0 ? { AND: andFilters } : {}),
     };
 
@@ -891,11 +916,12 @@ export class AssessmentService {
         (a.description?.toLowerCase().includes('coding') ?? false) ||
         a.questions.some((q: any) => q.question.type === QuestionType.CODING);
 
+      const upcoming = isAssessmentUpcoming(a);
       const expired = isAssessmentExpired(a);
       const expiresAt = a.scheduledEndTime
         ? a.scheduledEndTime
         : new Date(new Date(a.scheduledStartTime || a.createdAt).getTime() + (a.durationMinutes + 5) * 60 * 1000);
-      const canAttempt = !expired && (attemptsCount < a.allowedAttempts || !!activeSubmission);
+      const canAttempt = !upcoming && !expired && (attemptsCount < a.allowedAttempts || !!activeSubmission);
 
       return {
         id: a.id,
@@ -908,7 +934,7 @@ export class AssessmentService {
         courseCode: a.course.code,
         courseName: a.course.name,
         type: a.type,
-        status: expired ? 'COMPLETED' : a.status,
+        status: expired ? 'COMPLETED' : upcoming ? 'UPCOMING' : (a.status === AssessmentStatus.DRAFT && !isFacultyOrAdmin ? 'ACTIVE' : a.status),
         durationMinutes: a.durationMinutes,
         totalMarks: a.totalMarks,
         passingMarks: a.passingMarks,
@@ -917,9 +943,10 @@ export class AssessmentService {
         scheduledStartTime: a.scheduledStartTime,
         scheduledEndTime: a.scheduledEndTime,
         expiresAt,
+        isUpcoming: upcoming,
         isExpired: expired,
         attemptsCount,
-        hasAvailableAttempts: !expired && attemptsCount < a.allowedAttempts,
+        hasAvailableAttempts: !upcoming && !expired && attemptsCount < a.allowedAttempts,
         canAttempt,
         activeSubmissionId: activeSubmission?.id || null,
         bestScore: bestSubmission ? bestSubmission.totalScore : null,
@@ -977,8 +1004,33 @@ export class AssessmentService {
       throw new NotFoundException('Assessment not found');
     }
 
-    if (assessment.status !== AssessmentStatus.PUBLISHED && assessment.status !== AssessmentStatus.ACTIVE) {
+    // Allow DRAFT assessments to start automatically once their scheduled window is open
+    const nowAttempt = new Date();
+    const isScheduledDraftOpen =
+      assessment.status === AssessmentStatus.DRAFT &&
+      assessment.scheduledStartTime &&
+      assessment.scheduledEndTime &&
+      nowAttempt >= new Date(assessment.scheduledStartTime) &&
+      nowAttempt <= new Date(assessment.scheduledEndTime);
+
+    if (
+      assessment.status !== AssessmentStatus.PUBLISHED &&
+      assessment.status !== AssessmentStatus.ACTIVE &&
+      !isScheduledDraftOpen
+    ) {
       throw new BadRequestException('This assessment is not currently accepting attempts.');
+    }
+
+    if (isAssessmentUpcoming(assessment)) {
+      const startTimeStr = assessment.scheduledStartTime
+        ? new Date(assessment.scheduledStartTime).toLocaleString([], {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          })
+        : 'the scheduled start time';
+      throw new BadRequestException(
+        `This assessment has not started yet. It is scheduled to open at ${startTimeStr}.`,
+      );
     }
 
     if (isAssessmentExpired(assessment)) {
@@ -1007,8 +1059,15 @@ export class AssessmentService {
     // Verify batch eligibility if restricted
     const aBatch = (assessment as any).batch;
     if (aBatch && aBatch !== 'ALL') {
-      const studentBatch = student?.authorizedStudent?.enrollmentNumber?.slice(0, 2);
-      if (studentBatch && aBatch !== studentBatch && !aBatch.includes(studentBatch)) {
+      const enrollmentUpper = (student?.authorizedStudent?.enrollmentNumber || '').toUpperCase();
+      const studentBatch = enrollmentUpper.slice(0, 2);
+      const aBatchUpper = String(aBatch).toUpperCase();
+      const matchesBatch =
+        !enrollmentUpper ||
+        studentBatch === aBatchUpper ||
+        enrollmentUpper.startsWith(aBatchUpper) ||
+        aBatchUpper.includes(studentBatch);
+      if (!matchesBatch) {
         throw new ForbiddenException(
           `This assessment is restricted to Batch '${aBatch}'. Your account is registered under Batch '${studentBatch}'.`,
         );
