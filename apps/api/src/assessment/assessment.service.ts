@@ -850,15 +850,12 @@ export class AssessmentService {
       ...(andFilters.length > 0 ? { AND: andFilters } : {}),
     };
 
-    if (userRole === UserRole.FACULTY && resolvedFacultyId) {
-      if (targetCourseUUID) {
-        whereClause.OR = [
-          { facultyId: resolvedFacultyId },
-          { courseId: targetCourseUUID },
-        ];
-      } else {
-        whereClause.facultyId = resolvedFacultyId;
+    if (userRole === UserRole.FACULTY) {
+      // Strictly show only tests created by this faculty member
+      if (!resolvedFacultyId) {
+        return [];
       }
+      whereClause.facultyId = resolvedFacultyId;
     } else if (targetCourseUUID) {
       whereClause.courseId = targetCourseUUID;
     }
