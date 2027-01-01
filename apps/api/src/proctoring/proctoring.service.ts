@@ -200,13 +200,47 @@ export class ProctoringService {
   }
 
   /**
-   * Lists all flagged or under-review proctoring sessions for invigilator console.
+   * Lists flagged or under-review proctoring sessions for invigilator console.
+   * For FACULTY, strictly scoped to students assigned to them (via CounsellorAssignment)
+   * or submissions on assessments created by that faculty.
    */
-  async getInvigilatorSessions(assessmentId?: string) {
+  async getInvigilatorSessions(
+    assessmentId?: string,
+    reqUser?: { id?: string; sub?: string; userId?: string; role?: string; facultyId?: string },
+  ) {
+    const where: any = {};
+    if (assessmentId) {
+      where.submission = { assessmentId };
+    }
+
+    if (reqUser && reqUser.role === 'FACULTY') {
+      const userId = reqUser.id || reqUser.sub || reqUser.userId || null;
+      let facultyProfileId = reqUser.facultyId || null;
+      if (!facultyProfileId && userId) {
+        const fp = await this.prisma.facultyProfile.findFirst({
+          where: { userId },
+          select: { id: true },
+        });
+        facultyProfileId = fp?.id || null;
+      }
+
+      const scopeOr: any[] = [];
+      if (facultyProfileId) {
+        scopeOr.push({ submission: { assessment: { facultyId: facultyProfileId } } });
+      }
+      if (userId) {
+        scopeOr.push({ student: { counsellorAssignments: { some: { counsellorId: userId } } } });
+      }
+
+      if (scopeOr.length === 0) {
+        return [];
+      }
+
+      where.AND = [...(where.AND || []), { OR: scopeOr }];
+    }
+
     return this.prisma.proctoringSession.findMany({
-      where: assessmentId
-        ? { submission: { assessmentId } }
-        : undefined,
+      where: Object.keys(where).length > 0 ? where : undefined,
       include: {
         violations: true,
         student: {
@@ -216,7 +250,7 @@ export class ProctoringService {
           },
         },
         submission: {
-          include: { assessment: { select: { title: true, code: true } } },
+          include: { assessment: { select: { title: true, code: true, facultyId: true } } },
         },
       },
       orderBy: [

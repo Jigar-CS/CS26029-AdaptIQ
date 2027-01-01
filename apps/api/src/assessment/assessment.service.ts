@@ -728,7 +728,12 @@ export class AssessmentService {
   /**
    * Student: Get available assessments with student attempt records
    */
-  async getStudentAssessments(studentProfileId: string, courseId?: string, userRole?: UserRole) {
+  async getStudentAssessments(
+    studentProfileId: string,
+    courseId?: string,
+    userRole?: UserRole,
+    facultyProfileId?: string,
+  ) {
     // Check if the requester is a student with an assigned division
     let studentDivision: string | null = null;
     let studentBatch: string | null = null;
@@ -784,8 +789,21 @@ export class AssessmentService {
       ? getAllowedAssessmentDivisions(studentDivision)
       : null;
 
+    const isMbaStudent =
+      !isFacultyOrAdmin &&
+      (Boolean(studentEnrollment && studentEnrollment.toUpperCase().startsWith('25MBA')) ||
+        normalizeDivision(studentDivision) === 'MBA Div 1');
+
     const andFilters: any[] = [];
-    if (allowedDivisions) {
+    if (isMbaStudent) {
+      // Strictly isolate MBA students: only show assessments targeting MBA batch / MBA Div 1
+      andFilters.push({
+        OR: [
+          { division: { in: ['MBA Div 1', 'MBA', '25MBA', 'MBA DIV 1', 'MBA DIV-1', 'MBA Batch'] } },
+          { batch: '25MBA' },
+        ] as any,
+      });
+    } else if (allowedDivisions) {
       andFilters.push({
         OR: [
           { division: 'ALL' },
@@ -795,7 +813,7 @@ export class AssessmentService {
         ],
       });
     }
-    if (!isFacultyOrAdmin && studentBatch) {
+    if (!isFacultyOrAdmin && !isMbaStudent && studentBatch) {
       andFilters.push({
         OR: [
           { batch: 'ALL' },
@@ -817,12 +835,36 @@ export class AssessmentService {
       });
     }
 
+    // For FACULTY, always include assessments they created even if the courseId differs from their profile course
+    let resolvedFacultyId = facultyProfileId;
+    if (userRole === UserRole.FACULTY && !resolvedFacultyId && studentProfileId) {
+      const fp = await this.prisma.facultyProfile.findFirst({
+        where: { OR: [{ id: studentProfileId }, { userId: studentProfileId }] },
+        select: { id: true },
+      });
+      if (fp) resolvedFacultyId = fp.id;
+    }
+
+    const whereClause: any = {
+      status: statusFilter,
+      ...(andFilters.length > 0 ? { AND: andFilters } : {}),
+    };
+
+    if (userRole === UserRole.FACULTY && resolvedFacultyId) {
+      if (targetCourseUUID) {
+        whereClause.OR = [
+          { facultyId: resolvedFacultyId },
+          { courseId: targetCourseUUID },
+        ];
+      } else {
+        whereClause.facultyId = resolvedFacultyId;
+      }
+    } else if (targetCourseUUID) {
+      whereClause.courseId = targetCourseUUID;
+    }
+
     const assessments = await this.prisma.assessment.findMany({
-      where: {
-        status: statusFilter,
-        ...(targetCourseUUID ? { courseId: targetCourseUUID } : {}),
-        ...(andFilters.length > 0 ? { AND: andFilters } : {}),
-      },
+      where: whereClause,
       include: {
         course: { select: { code: true, name: true } },
         questions: {

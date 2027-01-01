@@ -54,8 +54,8 @@ export class ProctoringController {
 
   @Get('invigilator/sessions')
   @Roles(UserRole.FACULTY, UserRole.HOD, UserRole.SUPER_ADMIN)
-  async getInvigilatorSessions() {
-    return this.proctoringService.getInvigilatorSessions();
+  async getInvigilatorSessions(@Request() req: any) {
+    return this.proctoringService.getInvigilatorSessions(undefined, req.user);
   }
 
   @Patch('invigilator/sessions/:id/review')

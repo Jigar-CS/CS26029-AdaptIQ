@@ -38,11 +38,21 @@ export class AssessmentController {
       req.user?.studentProfile?.id ||
       req.user?.id;
 
+    const facultyProfileId =
+      req.user?.facultyId ||
+      req.user?.facultyProfile?.id ||
+      undefined;
+
     let targetCourseId = courseId;
-    if (req.user?.role === UserRole.FACULTY && req.user?.courseId) {
+    if (req.user?.role === UserRole.FACULTY && !courseId && req.user?.courseId) {
       targetCourseId = req.user.courseId;
     }
-    return this.assessmentService.getStudentAssessments(studentProfileId, targetCourseId, req.user?.role);
+    return this.assessmentService.getStudentAssessments(
+      studentProfileId,
+      targetCourseId,
+      req.user?.role,
+      facultyProfileId,
+    );
   }
 
   /**
